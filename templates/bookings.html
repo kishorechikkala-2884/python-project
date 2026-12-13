@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>All Bookings</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<header>
+    <h1>Booking Details</h1>
+    <a href="/">Home</a>
+</header>
+
+<div class="container">
+
+    <h2>All Movie Bookings</h2>
+
+    {% if bookings %}
+
+    <table>
+
+        <tr>
+            <th>ID</th>
+            <th>Customer</th>
+            <th>Movie</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Tickets</th>
+            <th>Total</th>
+        </tr>
+
+        {% for booking in bookings %}
+
+        <tr>
+            <td>{{ booking.id }}</td>
+            <td>{{ booking.customer_name }}</td>
+            <td>{{ booking.movie_name }}</td>
+            <td>{{ booking.show_date }}</td>
+            <td>{{ booking.show_time }}</td>
+            <td>{{ booking.tickets }}</td>
+            <td>₹{{ booking.total_price }}</td>
+        </tr>
+
+        {% endfor %}
+
+    </table>
+
+    {% else %}
+
+    <p>No bookings available.</p>
+
+    {% endif %}
+
+</div>
+
+</body>
+</html>
