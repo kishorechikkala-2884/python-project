@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Book Movie Tickets</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<header>
+    <h1>Movie Ticket Booking</h1>
+    <a href="/">Home</a>
+</header>
+
+<div class="container">
+
+    <h2>Book Your Tickets</h2>
+
+    <h3>{{ movie.name }}</h3>
+
+    <p>Ticket Price: ₹{{ movie.price }}</p>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <p class="error">{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST">
+
+        <label>Your Name</label>
+        <input type="text"
+               name="customer_name"
+               maxlength="100"
+               required>
+
+        <label>Select Date</label>
+        <input type="date"
+               name="show_date"
+               min="{{ today }}"
+               required>
+
+        <label>Select Show Time</label>
+
+        <select name="show_time" required>
+
+            {% for time in show_times %}
+                <option value="{{ time }}">{{ time }}</option>
+            {% endfor %}
+
+        </select>
+
+        <label>Number of Tickets</label>
+
+        <input type="number"
+               name="tickets"
+               min="1"
+               max="10"
+               value="1"
+               required>
+
+        <button type="submit">Confirm Booking</button>
+
+    </form>
+
+</div>
+
+</body>
+</html>
