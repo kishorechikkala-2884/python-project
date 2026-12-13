@@ -111,11 +111,12 @@ def create_app(test_config=None):
                 )
             )
 
-        return render_template(
-            "booking.html",
-            movie=movie,
-            show_times=SHOW_TIMES
-        )
+       return render_template(
+    "booking.html",
+    movie=movie,
+    show_times=SHOW_TIMES,
+    today=date.today().isoformat()
+)
 
     @app.route("/confirmation/<int:booking_id>")
     def confirmation(booking_id):
