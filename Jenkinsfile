@@ -12,7 +12,7 @@ pipeline {
             steps {
                 echo 'Downloading Movie Booking Project'
 
-                checkout scm
+               checkout scmGit(branches: [[name: '*/main']], extensions: [], userRemoteConfigs: [[credentialsId: 'booking', url: 'https://github.com/kishorechikkala-2884/python-project.git']])
             }
         }
 
