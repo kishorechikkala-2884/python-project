@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Booking Confirmation</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>Booking Successful!</h1>
+
+    <h2>Your Ticket Details</h2>
+
+    <p>Booking ID: {{ booking.id }}</p>
+
+    <p>Customer: {{ booking.customer_name }}</p>
+
+    <p>Movie: {{ booking.movie_name }}</p>
+
+    <p>Date: {{ booking.show_date }}</p>
+
+    <p>Show Time: {{ booking.show_time }}</p>
+
+    <p>Tickets: {{ booking.tickets }}</p>
+
+    <h2>Total Amount: ₹{{ booking.total_price }}</h2>
+
+    <a class="button" href="/">Book Another Movie</a>
+
+</div>
+
+</body>
+</html>
