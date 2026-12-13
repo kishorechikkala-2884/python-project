@@ -1,160 +1,146 @@
+
 import os
-from datetime import date
+import sqlite3
+from pathlib import Path
+from datetime import datetime
 
-from flask import (
-    Flask,
-    render_template,
-    request,
-    redirect,
-    url_for,
-    flash
-)
+from flask import Flask, render_template, request, redirect, url_for, flash
 
-from config.settings import MOVIES, SHOW_TIMES
-from src.database import init_db
-from src.booking import (
-    create_booking,
-    get_all_bookings,
-    get_booking
-)
+app = Flask(__name__)
+app.secret_key = "movie-booking-secret-key"
+
+# Database location
+BASE_DIR = Path(__file__).resolve().parent
+DATABASE = BASE_DIR / "bookings.db"
+
+# Available movies
+MOVIES = [
+    {"id": 1, "title": "Avengers Endgame", "price": 200},
+    {"id": 2, "title": "Interstellar", "price": 180},
+    {"id": 3, "title": "Inception", "price": 150},
+    {"id": 4, "title": "Jawan", "price": 180},
+]
 
 
-def create_app(test_config=None):
+# Create database and table
+def init_db():
+    with sqlite3.connect(DATABASE) as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS bookings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                customer_name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                movie TEXT NOT NULL,
+                seats INTEGER NOT NULL,
+                total_amount INTEGER NOT NULL,
+                booking_date TEXT NOT NULL
+            )
+        """)
+        conn.commit()
 
-    app = Flask(__name__)
 
-    app.config.from_mapping(
-        SECRET_KEY=os.environ.get(
-            "SECRET_KEY",
-            "development-only-change-this"
-        ),
-        DATABASE=os.path.join(
-            app.instance_path,
-            "bookings.db"
-        )
-    )
+# Find movie by ID
+def get_movie(movie_id):
+    for movie in MOVIES:
+        if movie["id"] == movie_id:
+            return movie
+    return None
 
-    if test_config:
-        app.config.update(test_config)
 
-    os.makedirs(app.instance_path, exist_ok=True)
+# Home page
+@app.route("/")
+def home():
+    return render_template("index.html", movies=MOVIES)
 
-    init_db(app.config["DATABASE"])
 
-    @app.route("/")
-    def index():
-        return render_template(
-            "index.html",
-            movies=MOVIES
-        )
+# Booking page
+@app.route("/book", defaults={"movie_id": None}, methods=["GET", "POST"])
+@app.route("/book/<int:movie_id>", methods=["GET", "POST"])
+def book(movie_id):
+    movie = get_movie(movie_id) if movie_id else None
 
-    @app.route("/book/<int:movie_id>", methods=["GET", "POST"])
-    def book(movie_id):
+    if request.method == "POST":
+        customer_name = request.form.get("customer_name", "").strip()
+        email = request.form.get("email", "").strip()
 
-        movie = next(
-            (m for m in MOVIES if m["id"] == movie_id),
-            None
-        )
+        selected_movie_id = request.form.get("movie_id", "")
+        try:
+            selected_movie_id = int(selected_movie_id)
+            seats = int(request.form.get("seats", "0"))
+        except ValueError:
+            flash("Please enter valid booking details.")
+            return redirect(url_for("home"))
 
-        if movie is None:
-            return "Movie not found", 404
+        selected_movie = get_movie(selected_movie_id)
 
-        if request.method == "POST":
+        if not customer_name or not email:
+            flash("Please enter your name and email.")
+            return redirect(url_for("book", movie_id=selected_movie_id))
 
-            customer_name = request.form.get(
-                "customer_name", ""
-            ).strip()
+        if not selected_movie:
+            flash("Please select a valid movie.")
+            return redirect(url_for("home"))
 
-            show_date = request.form.get("show_date", "")
-            show_time = request.form.get("show_time", "")
+        if seats < 1 or seats > 10:
+            flash("Please select between 1 and 10 seats.")
+            return redirect(url_for("book", movie_id=selected_movie_id))
 
-            try:
-                tickets = int(request.form.get("tickets", "0"))
-            except ValueError:
-                tickets = 0
+        total_amount = selected_movie["price"] * seats
 
-            try:
-                selected_date = date.fromisoformat(show_date)
-            except ValueError:
-                selected_date = None
-
-            if not customer_name or len(customer_name) > 100:
-                flash("Enter a valid customer name.")
-                return redirect(url_for("book", movie_id=movie_id))
-
-            if selected_date is None or selected_date < date.today():
-                flash("Select a valid current or future date.")
-                return redirect(url_for("book", movie_id=movie_id))
-
-            if show_time not in SHOW_TIMES:
-                flash("Select a valid show time.")
-                return redirect(url_for("book", movie_id=movie_id))
-
-            if tickets < 1 or tickets > 10:
-                flash("You can book between 1 and 10 tickets.")
-                return redirect(url_for("book", movie_id=movie_id))
-
-            booking_id = create_booking(
-                app.config["DATABASE"],
+        with sqlite3.connect(DATABASE) as conn:
+            cursor = conn.execute("""
+                INSERT INTO bookings
+                (customer_name, email, movie, seats,
+                 total_amount, booking_date)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
                 customer_name,
-                movie["name"],
-                show_date,
-                show_time,
-                tickets,
-                movie["price"]
-            )
+                email,
+                selected_movie["title"],
+                seats,
+                total_amount,
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            ))
 
-            return redirect(
-                url_for(
-                    "confirmation",
-                    booking_id=booking_id
-                )
-            )
+            booking_id = cursor.lastrowid
+            conn.commit()
 
-       return render_template(
-    "booking.html",
-    movie=movie,
-    show_times=SHOW_TIMES,
-    today=date.today().isoformat()
-)
-
-    @app.route("/confirmation/<int:booking_id>")
-    def confirmation(booking_id):
-
-        booking = get_booking(
-            app.config["DATABASE"],
-            booking_id
-        )
-
-        if booking is None:
-            return "Booking not found", 404
+        booking_details = {
+            "id": booking_id,
+            "customer_name": customer_name,
+            "email": email,
+            "movie": selected_movie["title"],
+            "seats": seats,
+            "total_amount": total_amount
+        }
 
         return render_template(
             "confirmation.html",
-            booking=booking
+            booking=booking_details
         )
 
-    @app.route("/bookings")
-    def bookings():
-
-        all_bookings = get_all_bookings(
-            app.config["DATABASE"]
-        )
-
-        return render_template(
-            "bookings.html",
-            bookings=all_bookings
-        )
-
-    return app
+    return render_template(
+        "booking.html",
+        movies=MOVIES,
+        movie=movie
+    )
 
 
-app = create_app()
+# Display all bookings
+@app.route("/bookings")
+def bookings():
+    with sqlite3.connect(DATABASE) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM bookings ORDER BY id DESC"
+        ).fetchall()
 
+    return render_template("bookings.html", bookings=rows)
+
+
+# Start application
+init_db()
 
 if __name__ == "__main__":
-    app.run(
-        host="0.0.0.0",
-        port=5000,
-        debug=False
-    )
+    app.run(host="0.0.0.0", port=5000, debug=False)
+
