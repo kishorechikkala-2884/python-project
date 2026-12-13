@@ -60,19 +60,19 @@ pipeline {
             }
         }
 
-        stage('Application Verification') {
-            steps {
-                sh '''
-                    .venv/bin/python -c "
-                    from app import create_app
-                    app = create_app({'TESTING': True})
-                    response = app.test_client().get('/')
-                    assert response.status_code == 200
-                    print('Movie Booking Application is working')
-                    "
-                '''
-            }
-        }
+        stage('Test Application') {
+    steps {
+        sh '''
+            .venv/bin/python -c "
+from app import create_app
+app = create_app({'TESTING': True})
+response = app.test_client().get('/')
+assert response.status_code == 200
+print('Movie Booking Application is working')
+"
+        '''
+    }
+}
     }
 
     post {
