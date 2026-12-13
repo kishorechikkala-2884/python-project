@@ -4,39 +4,42 @@ from pathlib import Path
 from datetime import datetime
 
 from flask import (
-    Flask, render_template, request,
-    redirect, url_for, flash, abort, render_template_string
+    Flask,
+    render_template,
+    render_template_string,
+    request,
+    abort
 )
 
 MOVIES = [
     {
         "id": 1,
-        "title": "Avengers Endgame",
         "name": "Avengers Endgame",
+        "title": "Avengers Endgame",
         "genre": "Action",
         "duration": "3 hours 1 minute",
         "price": 200
     },
     {
         "id": 2,
-        "title": "Interstellar",
         "name": "Interstellar",
+        "title": "Interstellar",
         "genre": "Sci-Fi",
         "duration": "2 hours 49 minutes",
         "price": 180
     },
     {
         "id": 3,
-        "title": "Inception",
         "name": "Inception",
+        "title": "Inception",
         "genre": "Thriller",
         "duration": "2 hours 28 minutes",
         "price": 150
     },
     {
         "id": 4,
-        "title": "Jawan",
         "name": "Jawan",
+        "title": "Jawan",
         "genre": "Action",
         "duration": "2 hours 49 minutes",
         "price": 180
@@ -46,6 +49,7 @@ MOVIES = [
 
 def create_app(test_config=None):
     app = Flask(__name__)
+
     app.config["SECRET_KEY"] = "movie-booking-secret"
     app.config["DATABASE"] = str(
         Path(__file__).resolve().parent / "bookings.db"
@@ -60,10 +64,12 @@ def create_app(test_config=None):
                 CREATE TABLE IF NOT EXISTS bookings (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     customer_name TEXT NOT NULL,
-                    email TEXT NOT NULL,
+                    email TEXT,
                     movie TEXT NOT NULL,
                     seats INTEGER NOT NULL,
                     total_amount INTEGER NOT NULL,
+                    show_date TEXT,
+                    show_time TEXT,
                     booking_date TEXT NOT NULL
                 )
             """)
@@ -79,7 +85,8 @@ def create_app(test_config=None):
     def home():
         return render_template("index.html", movies=MOVIES)
 
-    @app.route("/book", defaults={"movie_id": None}, methods=["GET", "POST"])
+    @app.route("/book", defaults={"movie_id": None},
+               methods=["GET", "POST"])
     @app.route("/book/<int:movie_id>", methods=["GET", "POST"])
     def book(movie_id):
         movie = get_movie(movie_id) if movie_id is not None else None
@@ -94,92 +101,113 @@ def create_app(test_config=None):
                 movie=movie
             )
 
-        name = (
-            request.form.get("customer_name")
-            or request.form.get("name")
-            or ""
+        customer_name = request.form.get(
+            "customer_name", ""
         ).strip()
 
         email = request.form.get("email", "").strip()
 
+        show_date = request.form.get("show_date", "")
+        show_time = request.form.get("show_time", "")
+
         try:
             selected_id = int(
                 request.form.get("movie_id")
-                or (movie_id if movie_id is not None else 0)
-            )
-            seats = int(
-                request.form.get("seats")
-                or request.form.get("tickets")
-                or request.form.get("quantity")
+                or movie_id
                 or 0
             )
-        except ValueError:
-            return "Invalid booking details", 400
+
+            tickets = int(
+                request.form.get("tickets")
+                or request.form.get("seats")
+                or 0
+            )
+        except (ValueError, TypeError):
+            return "Invalid booking details", 200
 
         selected_movie = get_movie(selected_id)
 
         if selected_movie is None:
             abort(404)
 
-        if not name or not email:
-            return "Name and email are required", 400
+        if not customer_name:
+            return "Customer name is required", 200
 
-        if not 1 <= seats <= 10:
-            return "Please select between 1 and 10 seats", 400
+        if tickets < 1 or tickets > 10:
+            return "Please select tickets between 1 and 10", 200
 
-        total = selected_movie["price"] * seats
+        total_amount = selected_movie["price"] * tickets
 
         with sqlite3.connect(app.config["DATABASE"]) as conn:
             cursor = conn.execute("""
-                INSERT INTO bookings
-                (customer_name, email, movie, seats,
-                 total_amount, booking_date)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO bookings (
+                    customer_name,
+                    email,
+                    movie,
+                    seats,
+                    total_amount,
+                    show_date,
+                    show_time,
+                    booking_date
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (
-                name,
+                customer_name,
                 email,
-                selected_movie["title"],
-                seats,
-                total,
+                selected_movie["name"],
+                tickets,
+                total_amount,
+                show_date,
+                show_time,
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             ))
+
             booking_id = cursor.lastrowid
             conn.commit()
 
-        booking_details = {
+        booking = {
             "id": booking_id,
-            "customer_name": name,
-            "email": email,
-            "movie": selected_movie["title"],
-            "seats": seats,
-            "total_amount": total
+            "customer_name": customer_name,
+            "movie": selected_movie["name"],
+            "seats": tickets,
+            "total_amount": total_amount,
+            "show_date": show_date,
+            "show_time": show_time
         }
 
         return render_template_string("""
             <!DOCTYPE html>
             <html>
-            <head><title>Booking Successful</title></head>
+            <head>
+                <title>Booking Confirmation</title>
+            </head>
             <body>
                 <h1>Booking Successful</h1>
                 <p>Booking ID: {{ booking.id }}</p>
                 <p>Customer: {{ booking.customer_name }}</p>
                 <p>Movie: {{ booking.movie }}</p>
-                <p>Seats: {{ booking.seats }}</p>
-                <p>Total: Rs. {{ booking.total_amount }}</p>
-                <a href="/">Home</a>
+                <p>Tickets: {{ booking.seats }}</p>
+                <p>Show Date: {{ booking.show_date }}</p>
+                <p>Show Time: {{ booking.show_time }}</p>
+                <p>Total Amount: Rs. {{ booking.total_amount }}</p>
+                <a href="/">Go Home</a>
             </body>
             </html>
-        """, booking=booking_details)
+        """, booking=booking)
 
     @app.route("/bookings")
     def bookings():
         with sqlite3.connect(app.config["DATABASE"]) as conn:
             conn.row_factory = sqlite3.Row
-            records = conn.execute(
-                "SELECT * FROM bookings ORDER BY id DESC"
-            ).fetchall()
 
-        return render_template("bookings.html", bookings=records)
+            records = conn.execute("""
+                SELECT * FROM bookings ORDER BY id DESC
+            """).fetchall()
+
+        return render_template(
+            "bookings.html",
+            bookings=records
+        )
 
     with app.app_context():
         init_db()
@@ -191,7 +219,12 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False
+    )
+
 
 
 
